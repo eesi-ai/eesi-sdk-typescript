@@ -14,7 +14,7 @@ export interface InterpretOptions {
     logger?: Logger;
 }
 /** A live interpreter on this page. */
-export interface Interpreter {
+export interface PageInterpreter {
     /**
      * `transcript.final` is what was heard, in the speaker's language;
      * `response.text.delta` and `response.completed` are its translation;
@@ -36,5 +36,5 @@ export interface Interpreter {
     close(): void;
 }
 /** Open the interpreter a translation secret prepared, and resolve once the call is up. A secret works once. */
-export declare function interpret(join: InterpreterJoin, options?: InterpretOptions): Promise<Interpreter>;
+export declare function interpret(join: InterpreterJoin, options?: InterpretOptions): Promise<PageInterpreter>;
 //# sourceMappingURL=interpret.d.ts.map

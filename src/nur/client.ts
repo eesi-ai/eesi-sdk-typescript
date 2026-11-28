@@ -16,6 +16,7 @@ import { ApiError } from "../errors.js";
 import { Character, type CharacterOptions, characterOptionsFromJSON } from "./character.js";
 import { ConfigurationError, NurError } from "./errors.js";
 import type { Logger } from "./events.js";
+import { Interpreter, type InterpreterOptions, languageCode, sourceCode } from "./interpreter.js";
 import { asPlayers, type Player } from "./multiplayer.js";
 import type { Proactive } from "./proactive.js";
 import { defaultWebSocket, type Resume, Session, type Transport, type WebSocketFactory } from "./session.js";
@@ -168,9 +169,6 @@ export interface ClientSecret {
     join: JoinInfo;
 }
 
-/** A language as the API takes it: a BCP 47 code such as `es`, `pt-BR` or `ar-EG`. */
-const LANGUAGE_CODE = /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8}){0,3}$/;
-
 /** A relay server for a WebRTC peer connection, as `RTCPeerConnection` takes it. */
 export interface IceServer {
     urls: string | string[];
@@ -225,13 +223,6 @@ export interface TranslationSecret {
     lock: LockName[];
     /** What to send the device. */
     join: InterpreterJoin;
-}
-
-function languageCode(code: string, name: string): string {
-    if (typeof code !== "string" || !LANGUAGE_CODE.test(code)) {
-        throw new ConfigurationError(`${name} is a language code such as "es" or "ar-EG", not ${JSON.stringify(code)}.`);
-    }
-    return code;
 }
 
 function secretTerms(options: SecretTerms): Record<string, unknown> {
@@ -595,6 +586,29 @@ export class NurClient {
     }
 
     /**
+     * Live translation over a WebSocket, for a server: someone speaks, and a
+     * beat later Nur says the same words in `options.language`. Give it an
+     * `input` or send speech with `sendAudio()`; the translation comes as
+     * `audio.output.chunk` events, or plays on an `output`. Subscribe, then
+     * `await interpreter.start()`.
+     */
+    interpreter(options: InterpreterOptions): Interpreter {
+        return new Interpreter(
+            {
+                model: this.model,
+                logger: this.logger,
+                webSocket: this.webSocket,
+                resolveVoice: (voice) => this.resolveVoice(voice),
+                url: async (query) => {
+                    query.set("token", await this.ticket());
+                    return `${this.realtimeUrl}/translations?${query.toString()}`;
+                },
+            },
+            options,
+        );
+    }
+
+    /**
      * A credential a browser or an app opens one interpreter with, over
      * WebRTC, without your API key: someone speaks, and a beat later Nur
      * says the same words in `language`. Send the device `secret.join` and
@@ -602,8 +616,7 @@ export class NurClient {
      */
     async translationSecret(options: TranslationSecretOptions): Promise<TranslationSecret> {
         const language = languageCode(options.language, "language");
-        const wanted = options.sourceLanguage;
-        const source = wanted === undefined || wanted === "auto" ? null : languageCode(wanted, "sourceLanguage");
+        const source = sourceCode(options.sourceLanguage);
         const output: Record<string, unknown> = { language };
         if (options.voice) output.voice = await this.resolveVoice(options.voice);
         const session: Record<string, unknown> = { type: "translation", audio: { input: { language: source ?? "auto" }, output } };
@@ -612,7 +625,12 @@ export class NurClient {
         const body: Record<string, unknown> = { session, expires_after: { anchor: "created_at", seconds }, ...secretTerms(options) };
         if (options.lock !== undefined) body.eesi_lock = options.lock;
         const data = (await this.http.call<Record<string, unknown>>("POST", "/realtime/client_secrets", { json: body })) ?? {};
-        const ice = await this.http.call<{ ice_servers?: IceServer[] }>("GET", "/realtime/ice-servers");
+        // The relay credentials go to an untrusted device, so they end with its
+        // call: the wait before the secret is spent, then the call. Past the
+        // route's bound they keep the default, which outlasts any call.
+        const horizon = options.maxDurationSeconds === undefined ? 0 : seconds + Math.round(options.maxDurationSeconds);
+        const call = horizon > 0 && horizon <= 10_800 ? `?seconds=${horizon}` : "";
+        const ice = await this.http.call<{ ice_servers?: IceServer[] }>("GET", `/realtime/ice-servers${call}`);
         const nested = (data.client_secret ?? {}) as Record<string, unknown>;
         const value = String(data.value ?? nested.value ?? "");
         const query = new URLSearchParams({ model: this.model, language, source: "sdk-client", token: value });

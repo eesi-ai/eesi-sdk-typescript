@@ -9,8 +9,16 @@ may change public APIs; such changes are listed under **Changed**.
 
 ### Added
 
+- A live interpreter on a server: `nur.interpreter({ language, sourceLanguage, ... })`
+  over a WebSocket, with `sendAudio` (any rate), `translate(text)`,
+  `setLanguages`, an `input` and `output`, `run()` and the same events as
+  `interpret()` in a page, whose type is now `PageInterpreter`.
+- `wavInput(path, { tailMs })` ends after that much silence, so an
+  interpreter's `run()` can finish a recording; without it, the silence goes
+  on as before.
 - Live translation: `nur.translationSecret({ language, sourceLanguage, voice, lock })`
-  mints a secret for one interpreter, and `interpret(join)` from
+  mints a secret for one interpreter (its `join` carries ICE servers whose
+  relay credentials end with the call), and `interpret(join)` from
   `@eesi/sdk/browser` opens it in a page over WebRTC, with the browser's
   echo cancellation: `transcript.final` is what was heard, `response.completed`
   its translation, and `setLanguages()` switches from the next sentence.

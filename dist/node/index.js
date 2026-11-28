@@ -154,7 +154,8 @@ export function wavBytes(pcm, sampleRate) {
 }
 /**
  * A WAV file as a microphone: played in real time in 20 ms frames, then
- * silence for as long as the session listens (a person who stopped talking).
+ * silence for as long as the session listens (a person who stopped talking),
+ * or for `tailMs` and no longer, so an interpreter's `run()` can end.
  * `startAfterMs` waits before speaking, say for the character's greeting.
  */
 export function wavInput(path, options = {}) {
@@ -186,7 +187,10 @@ export function wavInput(path, options = {}) {
                 yield pcm.subarray(offset, Math.min(pcm.byteLength, offset + frameBytes));
                 await pace();
             }
-            while (!closed) {
+            // Silence after the recording lets its last turn end; with no
+            // `tailMs` it goes on, as a live microphone would.
+            const tail = options.tailMs === undefined ? Infinity : Math.round(options.tailMs / 20);
+            for (let index = 0; index < tail && !closed; index += 1) {
                 yield silence;
                 await pace();
             }

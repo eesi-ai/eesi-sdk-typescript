@@ -21,7 +21,7 @@
 // not hear itself on a speaker.
 import { AuthenticationError, RealtimeConnectionError } from "../nur/errors.js";
 import { EventBus } from "../nur/events.js";
-import { canonicalType, errorOf, responseIdOf } from "../nur/protocol.js";
+import { InterpreterReader, languageCode, sourceCode } from "../nur/interpreter.js";
 /** Open the interpreter a translation secret prepared, and resolve once the call is up. A secret works once. */
 export async function interpret(join, options = {}) {
     const devices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
@@ -29,10 +29,7 @@ export async function interpret(join, options = {}) {
         throw new Error("This page cannot use the microphone: it needs https (or localhost) and a browser that allows it.");
     const logger = options.logger ?? { warn: (...args) => console.warn("[eesi]", ...args), error: (...args) => console.error("[eesi]", ...args) };
     const bus = new EventBus(logger);
-    const began = Date.now();
-    let sessionId = null;
-    const stamp = () => ({ at: (Date.now() - began) / 1000, sessionId, playerId: null });
-    const emit = (event) => bus.emit({ ...stamp(), ...event });
+    const reader = new InterpreterReader(bus);
     const stream = await devices.getUserMedia({
         audio: {
             deviceId: options.deviceId ? { exact: options.deviceId } : undefined,
@@ -61,16 +58,13 @@ export async function interpret(join, options = {}) {
         element.srcObject = null;
         // Closing at once can lose the last message on the channel.
         setTimeout(() => peer.close(), 100);
-        emit({ type: "session.ended", reason, code, message });
+        reader.emit({ type: "session.ended", reason, code, message });
     };
     peer.onconnectionstatechange = () => {
         if (peer.connectionState === "failed")
             end("connection_lost");
     };
     channel.onclose = () => end("connection_lost");
-    let recorded = false;
-    let disclosure = null;
-    const said = new Map();
     channel.onmessage = ({ data }) => {
         if (ended)
             return;
@@ -83,47 +77,10 @@ export async function interpret(join, options = {}) {
         }
         if (!event || typeof event.type !== "string")
             return;
-        const kind = canonicalType(event.type);
-        const id = responseIdOf(event);
-        if (kind === "eesi.recording_disclosure") {
-            const told = (event.disclosure ?? {});
-            recorded = told.recorded === true;
-            disclosure = recorded && typeof told.text === "string" ? told.text : null;
-        }
-        else if (kind === "eesi.session") {
-            if (typeof event.session_id === "string")
-                sessionId = event.session_id;
-        }
-        else if (kind === "session.created") {
-            emit({ type: "session.started", model: "nur-v1", resumed: false, recorded, disclosure });
-        }
-        else if (kind === "eesi.transport.close") {
+        const kind = reader.read(event);
+        if (kind === "eesi.transport.close") {
             const code = typeof event.code === "number" ? event.code : null;
             end(code === 1000 ? "server_closed" : "connection_lost", code, typeof event.reason === "string" ? event.reason : null);
-        }
-        else if (kind === "conversation.item.input_audio_transcription.completed") {
-            const text = typeof event.transcript === "string" ? event.transcript.trim() : "";
-            if (text)
-                emit({ type: "transcript.final", text, itemId: typeof event.item_id === "string" ? event.item_id : null, turns: [] });
-        }
-        else if (kind === "response.created") {
-            said.set(id, "");
-            emit({ type: "response.started", responseId: id });
-        }
-        else if (kind === "response.output_audio_transcript.delta" || kind === "response.output_text.delta") {
-            if (typeof event.delta === "string" && event.delta) {
-                said.set(id, (said.get(id) ?? "") + event.delta);
-                emit({ type: "response.text.delta", responseId: id, text: event.delta });
-            }
-        }
-        else if (kind === "response.done") {
-            const text = (said.get(id) ?? "").trim();
-            said.delete(id);
-            if (text)
-                emit({ type: "response.completed", responseId: id, text, latency: null });
-        }
-        else if (kind === "error") {
-            emit({ type: "error", ...errorOf(event) });
         }
         else if (kind === "eesi.hangup") {
             end("hangup", null, typeof event.reason === "string" ? event.reason : null);
@@ -159,10 +116,10 @@ export async function interpret(join, options = {}) {
         stream,
         setLanguages({ language, sourceLanguage }) {
             const audio = {};
-            if (language)
-                audio.output = { language };
-            if (sourceLanguage)
-                audio.input = { language: sourceLanguage };
+            if (language !== undefined)
+                audio.output = { language: languageCode(language, "language") };
+            if (sourceLanguage !== undefined)
+                audio.input = { language: sourceCode(sourceLanguage) ?? "auto" };
             if (channel.readyState === "open" && Object.keys(audio).length) {
                 channel.send(JSON.stringify({ type: "session.update", session: { type: "translation", audio } }));
             }

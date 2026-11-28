@@ -30,7 +30,7 @@ import {
 } from "../dist/index.js";
 import type { AudioOutputChunk, JoinInfo, NurEvent, ResponseContext, WebSocketLike } from "../dist/index.js";
 import { createHmac } from "node:crypto";
-import { FileMemoryStore, fileMemory, readWav, verifyWebhook, WebhookVerificationError, wavBytes } from "../dist/node/index.js";
+import { FileMemoryStore, fileMemory, readWav, verifyWebhook, WebhookVerificationError, wavBytes, wavInput } from "../dist/node/index.js";
 
 // ── a gateway stand-in ───────────────────────────────────────────────────
 
@@ -91,6 +91,7 @@ class FakeGateway {
     tickets = 0;
     chatReplies: string[] = [];
     secrets: Frame[] = [];
+    iceSeconds: Array<string | null> = [];
     onReceive: ((frame: Frame) => void) | null = null;
     contextSendError: Error | null = null;
     private waiters: Array<() => void> = [];
@@ -109,7 +110,10 @@ class FakeGateway {
             return json(200, { ticket: `rt_${this.tickets}`, expires_in: 30 });
         }
         if (path === "/v1/voices") return json(200, { data: [{ voice_id: "ev_atlas", name: "Atlas", is_builtin: true, status: "ready" }] });
-        if (path === "/v1/realtime/ice-servers") return json(200, { ice_servers: [{ urls: ["turn:turn.example:3478"], username: "u", credential: "c" }] });
+        if (path === "/v1/realtime/ice-servers") {
+            this.iceSeconds.push(new URL(url).searchParams.get("seconds"));
+            return json(200, { ice_servers: [{ urls: ["turn:turn.example:3478"], username: "u", credential: "c" }] });
+        }
         if (path === "/v1/chat/completions") {
             return json(200, { choices: [{ message: { content: this.chatReplies.shift() ?? '{"summary": "", "memories": [], "forget": []}' } }] });
         }
@@ -1482,6 +1486,10 @@ describe("pieces", () => {
         const read = readWav(path);
         assert.equal(read.sampleRate, 16_000);
         assert.deepEqual(Buffer.from(read.pcm), Buffer.from(pcm));
+        // As a microphone with a tail, it ends: the recording, then 100 ms of silence.
+        const frames: Uint8Array[] = [];
+        for await (const frame of wavInput(path, { realtime: false, tailMs: 100 }).frames()) frames.push(frame);
+        assert.equal(frames.length, 1 + 5);
     });
 
     it("verifies a webhook's signature and age", () => {
@@ -1642,9 +1650,82 @@ describe("live translation", () => {
         assert.equal(secret.join.callsUrl, "http://gateway.test/v1/realtime/translations/calls");
         assert.equal(secret.join.token, "rt_secret_1");
         assert.deepEqual(secret.join.iceServers, [{ urls: ["turn:turn.example:3478"], username: "u", credential: "c" }]);
+        assert.deepEqual(gateway.iceSeconds, ["1860"], "the secret's wait, then its call");
         assert.equal(secret.join.url, "ws://gateway.test/v1/realtime/translations?model=nur-v1&language=ar-EG&source=sdk-client&token=rt_secret_1&source_language=en");
         assert.doesNotMatch(JSON.stringify(secret.join), /sk-test/);
         await assert.rejects(nurFor(gateway).translationSecret({ language: "Egyptian Arabic" }), /language code/);
+    });
+
+    it("interprets on a server over a WebSocket: what it sends, and what it makes of the gateway's events", async () => {
+        const gateway = new FakeGateway();
+        const played: Uint8Array[] = [];
+        const speaker = { sampleRate: 24_000, play: (pcm: Uint8Array) => { played.push(pcm); }, flush: () => undefined, bufferedSeconds: () => 0 };
+        const interpreter = nurFor(gateway).interpreter({ language: "ar-EG", sourceLanguage: "en", voice: "Atlas", output: speaker });
+        const events: Frame[] = [];
+        interpreter.on("*", (event: NurEvent) => { events.push(event as unknown as Frame); });
+        await interpreter.start();
+        const url = new URL(gateway.urls[0] as string);
+        assert.equal(url.pathname, "/v1/realtime/translations");
+        assert.deepEqual(Object.fromEntries(url.searchParams), { model: "nur-v1", language: "ar-EG", source: "sdk", source_language: "en", token: "rt_1" });
+        assert.deepEqual(gateway.ofType("session.update")[0]?.session, {
+            type: "translation",
+            audio: { input: { language: "en" }, output: { language: "ar-EG", format: { type: "audio/pcm", rate: 24_000 }, voice: "ev_atlas" } },
+        });
+
+        gateway.send({ type: "conversation.item.input_audio_transcription.completed", item_id: "item_1", transcript: " Good morning. " });
+        gateway.send({ type: "response.created", response: { id: "resp_1" } });
+        // As Nur sends a translation: its words as they come, and one `done` for each sentence.
+        gateway.send({ type: "response.output_audio_transcript.delta", response_id: "resp_1", delta: "صباح الخير،" });
+        gateway.send({ type: "response.output_audio_transcript.done", response_id: "resp_1", transcript: "صباح الخير،" });
+        gateway.send({ type: "response.output_audio_transcript.delta", response_id: "resp_1", delta: " نشوفك بكرة." });
+        gateway.send({ type: "response.output_audio_transcript.done", response_id: "resp_1", transcript: " نشوفك بكرة." });
+        gateway.send({ type: "response.output_audio.delta", response_id: "resp_1", delta: Buffer.alloc(960, 1).toString("base64") });
+        gateway.send({ type: "response.done", response: { id: "resp_1" } });
+        const said = await interpreter.wait("response.completed", { timeoutMs: 2_000 });
+        assert.equal(said.text, "صباح الخير، نشوفك بكرة.");
+        assert.equal(events.find((event) => event.type === "transcript.final")?.text, "Good morning.");
+        assert.equal(Buffer.concat(played).length, 960);
+
+        interpreter.sendAudio(new Uint8Array(640));
+        interpreter.translate("See you tomorrow.");
+        interpreter.setLanguages({ language: "fr", sourceLanguage: "auto" });
+        await gateway.waitFor((frame) => frame.type === "session.update" && frame.session.audio.output?.language === "fr");
+        assert.deepEqual(
+            gateway.frames.slice(1).map((frame) => frame.type),
+            ["input_audio_buffer.append", "conversation.item.create", "response.create", "session.update"],
+        );
+        assert.deepEqual(gateway.frames.at(-1)?.session.audio.input, { language: "auto" });
+        interpreter.close();
+        assert.deepEqual([events.at(-1)?.type, events.at(-1)?.reason], ["session.ended", "closed"]);
+        assert.throws(() => nurFor(gateway).interpreter({ language: "Spanish" }), /language code/);
+    });
+
+    it("closed while it starts, it dials nothing and says so", async () => {
+        const gateway = new FakeGateway();
+        const interpreter = nurFor(gateway).interpreter({ language: "es" });
+        const starting = interpreter.start();
+        assert.equal(interpreter.start(), starting, "one start, however often it is asked for");
+        interpreter.close();
+        await assert.rejects(starting, /closed before it started/);
+        assert.deepEqual(gateway.urls, []);
+    });
+
+    it("run() interprets a stream to its end, then hangs up", async () => {
+        const gateway = new FakeGateway();
+        const captured = new Uint8Array(640 * 5).fill(7);
+        const microphone = {
+            sampleRate: 16_000,
+            async *frames() {
+                for (let offset = 0; offset < captured.length; offset += 640) yield captured.subarray(offset, offset + 640);
+            },
+        };
+        const interpreter = nurFor(gateway).interpreter({ language: "es", input: microphone });
+        const ended: Frame[] = [];
+        interpreter.on("session.ended", (event: NurEvent) => { ended.push(event as unknown as Frame); });
+        await interpreter.run();
+        const sent = Buffer.concat(gateway.ofType("input_audio_buffer.append").map((frame) => Buffer.from(frame.audio, "base64")));
+        assert.deepEqual(new Uint8Array(sent), captured);
+        assert.deepEqual(ended.map((event) => event.reason), ["closed"]);
     });
 
     // A page's microphone, peer connection and fetch, faked: enough to run interpret() in Node.

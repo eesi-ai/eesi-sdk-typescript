@@ -1,6 +1,7 @@
 import { EESIClient, type EESIFetch } from "../client.js";
 import { Character, type CharacterOptions } from "./character.js";
 import type { Logger } from "./events.js";
+import { Interpreter, type InterpreterOptions } from "./interpreter.js";
 import { type Player } from "./multiplayer.js";
 import type { Proactive } from "./proactive.js";
 import { type Transport, type WebSocketFactory } from "./session.js";
@@ -281,6 +282,14 @@ export declare class NurClient {
      * also steers the session: `character.control(secret)`.
      */
     clientSecret(character: Character, options?: ClientSecretOptions): Promise<ClientSecret>;
+    /**
+     * Live translation over a WebSocket, for a server: someone speaks, and a
+     * beat later Nur says the same words in `options.language`. Give it an
+     * `input` or send speech with `sendAudio()`; the translation comes as
+     * `audio.output.chunk` events, or plays on an `output`. Subscribe, then
+     * `await interpreter.start()`.
+     */
+    interpreter(options: InterpreterOptions): Interpreter;
     /**
      * A credential a browser or an app opens one interpreter with, over
      * WebRTC, without your API key: someone speaks, and a beat later Nur

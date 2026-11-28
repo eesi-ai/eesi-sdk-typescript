@@ -14,6 +14,7 @@
 //     import { browserAudio } from "@eesi/sdk/browser";
 //     const session = await joinSession(join, { audio: await browserAudio() });
 export { DEFAULT_BASE_URL, DEFAULT_MODEL, NurClient } from "./client.js";
+export { Interpreter } from "./interpreter.js";
 export { Character, characterOptionsFromJSON } from "./character.js";
 export { Preferences, Session, summarizeMetrics, TURN_SETTLE_MS } from "./session.js";
 export { forwardTools, joinSession } from "./join.js";

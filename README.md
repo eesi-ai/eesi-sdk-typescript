@@ -189,6 +189,20 @@ Leave `sourceLanguage` out to detect it sentence by sentence.
 [`examples/interpreter-server.ts`](examples/interpreter-server.ts) is a whole
 server for such a page.
 
+On a server, `nur.interpreter()` interprets a stream you feed it, such as a
+phone line, over a WebSocket:
+
+```ts
+const interpreter = nur.interpreter({ language: "es", sourceLanguage: "en" });
+interpreter.on("response.completed", (event) => console.log("said:", event.text));
+interpreter.on("audio.output.chunk", (event) => line.play(event.pcm));   // 16-bit PCM, 24 kHz
+await interpreter.start();
+line.onAudio((pcm) => interpreter.sendAudio(pcm, 8_000));               // any rate; resampled
+```
+
+Give it `input: wavInput("talk.wav", { tailMs: 8_000 })` from `@eesi/sdk/node`
+instead, and `await interpreter.run()` interprets the recording and hangs up.
+
 ## Characters
 
 ```ts

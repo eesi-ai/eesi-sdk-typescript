@@ -34,12 +34,14 @@ export declare function readWav(path: string): WavAudio;
 export declare function wavBytes(pcm: Uint8Array, sampleRate: number): Uint8Array;
 /**
  * A WAV file as a microphone: played in real time in 20 ms frames, then
- * silence for as long as the session listens (a person who stopped talking).
+ * silence for as long as the session listens (a person who stopped talking),
+ * or for `tailMs` and no longer, so an interpreter's `run()` can end.
  * `startAfterMs` waits before speaking, say for the character's greeting.
  */
 export declare function wavInput(path: string, options?: {
     startAfterMs?: number;
     realtime?: boolean;
+    tailMs?: number;
 }): AudioInput;
 /**
  * A speaker that records: what the character says is written to a WAV file
