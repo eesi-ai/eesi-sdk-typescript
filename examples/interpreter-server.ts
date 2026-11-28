@@ -4,8 +4,9 @@
 //
 //     EESI_API_KEY=sk-eesi-... node --experimental-strip-types examples/interpreter-server.ts
 //
-// The page, served from this origin (or with /interpreter proxied here), asks
-// POST /interpreter and opens the interpreter itself:
+// The page asks POST /interpreter and opens the interpreter itself. This server
+// sends no CORS headers, so the page must share its origin, or proxy
+// /interpreter here:
 //
 //     import { interpret } from "@eesi/sdk/browser";
 //

@@ -3,7 +3,8 @@
 //
 //     EESI_API_KEY=sk-eesi-... node --experimental-strip-types examples/game-server.ts
 //
-// The player's page asks POST /join and opens the session itself:
+// The player's page asks POST /join and opens the session itself. This server
+// sends no CORS headers, so the page must share its origin, or proxy /join here:
 //
 //     import { joinSession } from "@eesi/sdk";
 //     import { browserAudio } from "@eesi/sdk/browser";
