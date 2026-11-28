@@ -20,6 +20,8 @@ import { OUTPUT_SAMPLE_RATE } from "../nur/protocol.js";
 
 export { forwardTools, joinSession } from "../nur/join.js";
 export type { JoinOptions } from "../nur/join.js";
+export { interpret } from "./interpret.js";
+export type { InterpretOptions, Interpreter } from "./interpret.js";
 
 export interface BrowserAudioOptions {
     /** A specific microphone: a `deviceId` from `navigator.mediaDevices.enumerateDevices()`. */

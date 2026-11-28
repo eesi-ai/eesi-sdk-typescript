@@ -146,6 +146,57 @@ export interface ClientSecret {
     /** What to send the player's client. */
     join: JoinInfo;
 }
+/** A relay server for a WebRTC peer connection, as `RTCPeerConnection` takes it. */
+export interface IceServer {
+    urls: string | string[];
+    username?: string;
+    credential?: string;
+}
+/** What any client secret may carry beside its session. */
+type SecretTerms = Pick<ClientSecretOptions, "maxDurationSeconds" | "silenceHangupSeconds" | "webhook" | "metadata" | "train" | "record">;
+export interface TranslationSecretOptions extends SecretTerms {
+    /** The language to interpret into: a BCP 47 code such as `"es"` or `"ar-EG"`. */
+    language: string;
+    /** The language spoken. Leave it out (or `"auto"`) to detect it sentence by sentence. */
+    sourceLanguage?: string;
+    /** A voice id (`ev_…`) or a voice's name in your library. A cloned voice lets listeners hear the speaker. */
+    voice?: string;
+    /** Refinements such as register or terminology ("Keep product names in English."). */
+    instructions?: string;
+    /** How long the secret can be redeemed, 10 to 600 seconds. Default 60. */
+    expiresInSeconds?: number;
+    /** What the device may not change: `["instructions", "voice"]` keeps your setup. */
+    lock?: LockName[] | "all";
+}
+/**
+ * What a browser or an app needs to open the interpreter, and nothing it must
+ * not have. JSON-safe: send it as it is, and pass it to `interpret()` from
+ * `@eesi/sdk/browser` there.
+ */
+export interface InterpreterJoin {
+    /** Where the device posts its WebRTC offer, with `Authorization: Bearer <token>`. */
+    callsUrl: string;
+    /** The one-use secret. */
+    token: string;
+    /** Relay servers for the peer connection. */
+    iceServers: IceServer[];
+    /** The translations WebSocket, for a client that streams PCM instead. It carries `token`. */
+    url: string;
+    /** Seconds since the epoch. */
+    expiresAt: number;
+    language: string;
+    sourceLanguage: string | null;
+}
+/** A one-use credential that opens one interpreter, for a device that holds no key. */
+export interface TranslationSecret {
+    value: string;
+    expiresAt: number;
+    /** The session as bound. */
+    session: Record<string, unknown>;
+    lock: LockName[];
+    /** What to send the device. */
+    join: InterpreterJoin;
+}
 /** Characters on Nur. */
 export declare class NurClient {
     readonly baseUrl: string;
@@ -230,6 +281,13 @@ export declare class NurClient {
      * also steers the session: `character.control(secret)`.
      */
     clientSecret(character: Character, options?: ClientSecretOptions): Promise<ClientSecret>;
+    /**
+     * A credential a browser or an app opens one interpreter with, over
+     * WebRTC, without your API key: someone speaks, and a beat later Nur
+     * says the same words in `language`. Send the device `secret.join` and
+     * open it there with `interpret(join)` from `@eesi/sdk/browser`.
+     */
+    translationSecret(options: TranslationSecretOptions): Promise<TranslationSecret>;
     /** @internal How a character's sessions reach the gateway. */
     transport(target: {
         kind: "owned";
@@ -239,4 +297,5 @@ export declare class NurClient {
         controlId: string;
     }): Transport;
 }
+export {};
 //# sourceMappingURL=client.d.ts.map

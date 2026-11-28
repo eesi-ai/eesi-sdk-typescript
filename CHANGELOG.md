@@ -9,6 +9,12 @@ may change public APIs; such changes are listed under **Changed**.
 
 ### Added
 
+- Live translation: `nur.translationSecret({ language, sourceLanguage, voice, lock })`
+  mints a secret for one interpreter, and `interpret(join)` from
+  `@eesi/sdk/browser` opens it in a page over WebRTC, with the browser's
+  echo cancellation: `transcript.final` is what was heard, `response.completed`
+  its translation, and `setLanguages()` switches from the next sentence.
+
 - Remote MCP servers: `mcpServers: [{ url, label, allowedTools, authorization }]`
   on a character. EESI lists the server's tools, offers them to the character
   and runs every call itself; the session reports them as events

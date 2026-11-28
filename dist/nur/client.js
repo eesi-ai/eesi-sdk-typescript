@@ -19,6 +19,31 @@ import { defaultWebSocket, Session } from "./session.js";
 export const DEFAULT_BASE_URL = "https://api.eesi.ai";
 export const DEFAULT_MODEL = "nur-v1";
 const VOICE_CACHE_MS = 300_000;
+/** A language as the API takes it: a BCP 47 code such as `es`, `pt-BR` or `ar-EG`. */
+const LANGUAGE_CODE = /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8}){0,3}$/;
+function languageCode(code, name) {
+    if (typeof code !== "string" || !LANGUAGE_CODE.test(code)) {
+        throw new ConfigurationError(`${name} is a language code such as "es" or "ar-EG", not ${JSON.stringify(code)}.`);
+    }
+    return code;
+}
+function secretTerms(options) {
+    const terms = {};
+    const limits = {};
+    if (options.maxDurationSeconds !== undefined)
+        limits.max_duration_seconds = Math.round(options.maxDurationSeconds);
+    if (options.silenceHangupSeconds !== undefined)
+        limits.silence_hangup_seconds = Math.round(options.silenceHangupSeconds);
+    if (Object.keys(limits).length)
+        terms.eesi_limits = limits;
+    if (options.webhook)
+        terms.eesi_webhook = { url: options.webhook.url, secret: options.webhook.secret };
+    if (options.metadata && Object.keys(options.metadata).length)
+        terms.eesi_metadata = options.metadata;
+    if (options.train === false || options.record === false)
+        terms.eesi_data = { train: options.train ?? true, record: options.record ?? true };
+    return terms;
+}
 function env(name) {
     return globalThis.process?.env?.[name];
 }
@@ -289,19 +314,7 @@ export class NurClient {
             body.eesi_lock = options.lock;
         if (control)
             body.eesi_control = { tools: control };
-        const limits = {};
-        if (options.maxDurationSeconds !== undefined)
-            limits.max_duration_seconds = Math.round(options.maxDurationSeconds);
-        if (options.silenceHangupSeconds !== undefined)
-            limits.silence_hangup_seconds = Math.round(options.silenceHangupSeconds);
-        if (Object.keys(limits).length)
-            body.eesi_limits = limits;
-        if (options.webhook)
-            body.eesi_webhook = { url: options.webhook.url, secret: options.webhook.secret };
-        if (options.metadata && Object.keys(options.metadata).length)
-            body.eesi_metadata = options.metadata;
-        if (options.train === false || options.record === false)
-            body.eesi_data = { train: options.train ?? true, record: options.record ?? true };
+        Object.assign(body, secretTerms(options));
         let data;
         try {
             data = (await this.http.call("POST", "/realtime/client_secrets", { json: body })) ?? {};
@@ -351,6 +364,51 @@ export class NurClient {
                 outputSampleRate: character.outputSampleRate,
                 playerId: options.playerId ?? null,
                 playerName: options.playerName ?? null,
+            },
+        };
+    }
+    /**
+     * A credential a browser or an app opens one interpreter with, over
+     * WebRTC, without your API key: someone speaks, and a beat later Nur
+     * says the same words in `language`. Send the device `secret.join` and
+     * open it there with `interpret(join)` from `@eesi/sdk/browser`.
+     */
+    async translationSecret(options) {
+        const language = languageCode(options.language, "language");
+        const wanted = options.sourceLanguage;
+        const source = wanted === undefined || wanted === "auto" ? null : languageCode(wanted, "sourceLanguage");
+        const output = { language };
+        if (options.voice)
+            output.voice = await this.resolveVoice(options.voice);
+        const session = { type: "translation", audio: { input: { language: source ?? "auto" }, output } };
+        if (options.instructions)
+            session.instructions = options.instructions;
+        const seconds = Math.round(options.expiresInSeconds ?? 60);
+        const body = { session, expires_after: { anchor: "created_at", seconds }, ...secretTerms(options) };
+        if (options.lock !== undefined)
+            body.eesi_lock = options.lock;
+        const data = (await this.http.call("POST", "/realtime/client_secrets", { json: body })) ?? {};
+        const ice = await this.http.call("GET", "/realtime/ice-servers");
+        const nested = (data.client_secret ?? {});
+        const value = String(data.value ?? nested.value ?? "");
+        const query = new URLSearchParams({ model: this.model, language, source: "sdk-client", token: value });
+        if (source)
+            query.set("source_language", source);
+        const url = `${this.realtimeUrl}/translations?${query.toString()}`;
+        const expiresAt = Number(data.expires_at ?? Date.now() / 1000 + seconds);
+        return {
+            value,
+            expiresAt,
+            session: data.session ?? session,
+            lock: (Array.isArray(data.eesi_lock) ? data.eesi_lock : ["instructions", "tools"]),
+            join: {
+                callsUrl: `${this.baseUrl}/v1/realtime/translations/calls`,
+                token: value,
+                iceServers: ice?.ice_servers ?? [],
+                url,
+                expiresAt,
+                language,
+                sourceLanguage: source,
             },
         };
     }

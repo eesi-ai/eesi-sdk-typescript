@@ -1027,6 +1027,9 @@ export class Session {
             return;
         const dropped = Math.round(this.output.bufferedSeconds() * this.host.outputSampleRate);
         this.output.flush();
+        // A reply held and then cut gets no resume: left lowered, every reply
+        // after it played at the lowered level.
+        this.output.duck?.(false);
         this.outResampler?.reset();
         if (dropped) {
             this.play.discarded += Math.min(dropped, Math.max(0, this.play.received - this.play.discarded));

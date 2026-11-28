@@ -17,6 +17,7 @@
 import { floatToPcm, pcmToFloat } from "../nur/audio.js";
 import { OUTPUT_SAMPLE_RATE } from "../nur/protocol.js";
 export { forwardTools, joinSession } from "../nur/join.js";
+export { interpret } from "./interpret.js";
 // Batches 20 ms per message: one postMessage per 128-sample render quantum is ~375 a second.
 const CAPTURE_PROCESSOR = `
 class EesiCapture extends AudioWorkletProcessor {

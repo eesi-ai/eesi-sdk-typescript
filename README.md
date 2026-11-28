@@ -163,6 +163,32 @@ Unity, Unreal, Godot and native clients open `secret.join.url` with any
 WebSocket and speak the [realtime protocol](https://docs.eesi.ai/realtime/live):
 PCM16 audio in at 16 kHz, out at 24 kHz.
 
+## Live translation
+
+An interpreter is a session that never answers: someone speaks, and a beat
+later Nur says the same words in another language. Your server mints a secret
+for one interpreter, and the page opens it over WebRTC, with the browser's
+echo cancellation:
+
+```ts
+// On your server
+const secret = await nur.translationSecret({ language: "ar-EG", sourceLanguage: "en", lock: ["instructions", "voice"] });
+res.json(secret.join);
+
+// In the page, after a click
+import { interpret } from "@eesi/sdk/browser";
+
+const interpreter = await interpret(join);
+interpreter.on("transcript.final", (event) => showHeard(event.text));     // in the speaker's language
+interpreter.on("response.completed", (event) => showSaid(event.text));    // its translation, as spoken
+stopButton.onclick = () => interpreter.close();
+```
+
+Leave `sourceLanguage` out to detect it sentence by sentence.
+`interpreter.setLanguages({ language: "fr" })` switches from the next sentence.
+[`examples/interpreter-server.ts`](examples/interpreter-server.ts) is a whole
+server for such a page.
+
 ## Characters
 
 ```ts

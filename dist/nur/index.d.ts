@@ -1,5 +1,5 @@
 export { DEFAULT_BASE_URL, DEFAULT_MODEL, NurClient } from "./client.js";
-export type { ClientSecret, ClientSecretOptions, JoinInfo, LockName, NurClientOptions, Voice, VoiceDesign } from "./client.js";
+export type { ClientSecret, ClientSecretOptions, IceServer, InterpreterJoin, JoinInfo, LockName, NurClientOptions, TranslationSecret, TranslationSecretOptions, Voice, VoiceDesign, } from "./client.js";
 export { Character, characterOptionsFromJSON } from "./character.js";
 export type { CharacterOptions, ConnectOptions, TurnTaking, Verbosity } from "./character.js";
 export { Preferences, Session, summarizeMetrics, TURN_SETTLE_MS } from "./session.js";

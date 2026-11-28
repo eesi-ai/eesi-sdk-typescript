@@ -182,7 +182,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Speech Models */
+        /**
+         * List Speech Models
+         * @description What Nur does with audio here, one entry per capability: whether it
+         *     streams, clones voices or tells speakers apart, and the audio formats it
+         *     returns.
+         */
         get: operations["list_speech_models_v1_audio_models_get"];
         put?: never;
         post?: never;
@@ -201,12 +206,9 @@ export interface paths {
         };
         /**
          * Voice Design Options
-         * @description The serving backend's accepted voice-design vocabulary.
-         *
-         *     Voice design is a fixed vocabulary, not free text — the model rejects terms
-         *     it doesn't know. Surfacing the real lists lets the UI build its controls
-         *     from what the backend actually accepts instead of a hardcoded guess that
-         *     drifts when the model is upgraded.
+         * @description The traits a voice can be designed from (gender, age, pitch, style,
+         *     accent and dialect), for building pickers. To design a voice from your own words, use
+         *     `POST /v1/voices/design`.
          */
         get: operations["voice_design_options_v1_audio_voice_design_get"];
         put?: never;
@@ -226,7 +228,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Speech */
+        /**
+         * Create Speech
+         * @description Turn text into speech in any voice: a built-in voice, or one you cloned
+         *     or designed. OpenAI's endpoint, with `model: nur-v1`. Set `stream` for
+         *     audio as it is made. Billed by the second of speech.
+         */
         post: operations["create_speech_v1_audio_speech_post"];
         delete?: never;
         options?: never;
@@ -243,7 +250,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Transcription */
+        /**
+         * Create Transcription
+         * @description Turn a recording into text. OpenAI's endpoint, with `model: nur-v1`.
+         *
+         *     `verbose_json` adds who spoke each line, word timings and the language.
+         *     Recordings up to an hour and 1 GB. `store: false` keeps no copy of the
+         *     transcript. Billed by the second of audio.
+         */
         post: operations["create_transcription_v1_audio_transcriptions_post"];
         delete?: never;
         options?: never;
@@ -260,7 +274,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Chat Completions */
+        /**
+         * Chat Completions
+         * @description Talk with Nur in text: OpenAI's chat completions, with `model: nur-v1`.
+         *
+         *     Messages in, a reply out, streamed if you ask. Nur reads text and images,
+         *     calls the functions you declare, and can bind her reply to a JSON schema.
+         *     Any OpenAI client works with `https://api.eesi.ai/v1` as its base URL.
+         */
         post: operations["chat_completions_v1_chat_completions_post"];
         delete?: never;
         options?: never;
@@ -302,10 +323,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Voices */
+        /**
+         * List Voices
+         * @description Every voice you can speak with: Nur's built-in voices and the ones your
+         *     organization cloned or designed.
+         */
         get: operations["list_voices_v1_voices_get"];
         put?: never;
-        /** Create Voice */
+        /**
+         * Create Voice
+         * @description Clone a voice from 3 to 10 seconds of someone speaking.
+         *
+         *     Set `consent_attested` to say the person agreed. The voice is ready to
+         *     speak once `status` is `ready`, usually within seconds. Check a recording
+         *     first with `POST /v1/audio/quality` and `purpose=cloning`.
+         */
         post: operations["create_voice_v1_voices_post"];
         delete?: never;
         options?: never;
@@ -367,33 +399,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Voice */
+        /**
+         * Get Voice
+         * @description One voice: its name, language, traits and whether it is ready to speak.
+         */
         get: operations["get_voice_v1_voices__voice_id__get"];
         put?: never;
         post?: never;
         /**
          * Delete Voice
-         * @description Erase a cloned voice: its reference clip first, then its row.
-         *
-         *     The clip is a recording of a person's voice, so "deleted" has to mean the
-         *     bytes are gone — flipping a flag and leaving the voiceprint in storage
-         *     makes the delete button a false promise.
-         *
-         *     Audio is removed before the row, because the row holds the only pointer to
-         *     it. The other order strands a voiceprint that nothing references and nothing
-         *     can ever find again. If the clip fails to erase we stop and keep the row, so
-         *     the voice stays visible and the delete can be retried rather than
-         *     half-succeeding in silence.
+         * @description Delete a cloned voice and erase the recording it was made from.
          */
         delete: operations["delete_voice_v1_voices__voice_id__delete"];
         options?: never;
         head?: never;
         /**
          * Update Voice
-         * @description Rename a cloned voice. The name is the only mutable field on purpose:
-         *     everything else on the row describes the recording, and a voiceprint whose
-         *     reference audio could be swapped after consent was attested would make the
-         *     attestation meaningless.
+         * @description Rename a cloned voice. The name is all that can change: the rest
+         *     describes the recording the voice was made from.
          */
         patch: operations["update_voice_v1_voices__voice_id__patch"];
         trace?: never;
@@ -469,7 +492,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Generations */
+        /**
+         * List Generations
+         * @description Your past speech generations, newest first: the text, the voice and how
+         *     long the audio is. Filter to one voice with `voice`.
+         */
         get: operations["list_generations_v1_generations_get"];
         put?: never;
         post?: never;
@@ -486,7 +513,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Phone Readiness */
+        /**
+         * Phone Readiness
+         * @description What your organization's phone setup allows, without placing a call:
+         *     calls from your own line or the shared one, calls in, and signed outcomes.
+         */
         get: operations["phone_readiness_v1_phone_readiness_get"];
         put?: never;
         post?: never;
@@ -540,11 +571,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Phone Call */
+        /**
+         * Get Phone Call
+         * @description A call Nur placed: where it stands and, once it has ended, its transcript.
+         */
         get: operations["get_phone_call_v1_phone_calls__call_id__get"];
         put?: never;
         post?: never;
-        /** Cancel Phone Call */
+        /**
+         * Cancel Phone Call
+         * @description Cancel a call that has not been placed yet. A retry with the same
+         *     `request_id` will not place it either.
+         */
         delete: operations["cancel_phone_call_v1_phone_calls__call_id__delete"];
         options?: never;
         head?: never;
@@ -558,12 +596,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Phone Numbers */
+        /**
+         * List Phone Numbers
+         * @description The numbers confirmed for Nur's calls and texts on the shared line.
+         */
         get: operations["list_phone_numbers_v1_phone_numbers_get"];
         put?: never;
         /**
          * Verify Phone Number
-         * @description Send *number* a code, unless it is confirmed already.
+         * @description Send a number a six-digit code, by text or by a call that reads it out,
+         *     so it can be confirmed for Nur's calls on the shared line.
          */
         post: operations["verify_phone_number_v1_phone_numbers_post"];
         delete?: never;
@@ -581,7 +623,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm Phone Number */
+        /**
+         * Confirm Phone Number
+         * @description Enter the code sent to a number: from then on Nur may call and text it,
+         *     unless the code was sent with a `verification_id`.
+         */
         post: operations["confirm_phone_number_v1_phone_numbers_confirm_post"];
         delete?: never;
         options?: never;
@@ -599,7 +645,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Forget Phone Number */
+        /**
+         * Forget Phone Number
+         * @description Stop Nur's calls to a number on the shared line until it is confirmed again.
+         */
         delete: operations["forget_phone_number_v1_phone_numbers__number__delete"];
         options?: never;
         head?: never;
@@ -649,7 +698,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send Text */
+        /**
+         * Send Text
+         * @description Text a number from Nur's line: a confirmed number on the shared line,
+         *     or any number from your own.
+         */
         post: operations["send_text_v1_phone_messages_post"];
         delete?: never;
         options?: never;
@@ -763,78 +816,142 @@ export interface components {
         };
         /** Body_create_transcription_v1_audio_transcriptions_post */
         Body_create_transcription_v1_audio_transcriptions_post: {
-            /** File */
+            /**
+             * File
+             * @description The recording: audio, or a video with an audio track. Up to 1 GB.
+             */
             file: string;
-            /** Model */
+            /**
+             * Model
+             * @description `nur-v1`.
+             */
             model: string;
-            /** Language */
+            /**
+             * Language
+             * @description The spoken language, such as `en` or `ar`. Detected when left out.
+             */
             language?: string | null;
-            /** Prompt */
+            /**
+             * Prompt
+             * @description Names and words the transcript should expect.
+             */
             prompt?: string | null;
             /**
              * Response Format
+             * @description `verbose_json` adds speakers, timings and the language.
              * @default json
              * @enum {string}
              */
             response_format: "json" | "text" | "verbose_json" | "srt" | "vtt";
             /**
              * Temperature
+             * @description Decoding temperature. 0, the default, is the steadiest.
              * @default 0
              */
             temperature: number;
-            /** Timestamp Granularities[] */
+            /**
+             * Timestamp Granularities[]
+             * @description `word`, `segment` or both, with `verbose_json`.
+             */
             "timestamp_granularities[]"?: ("word" | "segment")[] | null;
             /**
              * Stream
+             * @description Stream the transcript as it is written.
              * @default false
              */
             stream: boolean;
             /**
              * Store
+             * @description `false` keeps no copy of the transcript in your history.
              * @default true
              */
             store: boolean;
         };
         /** Body_create_voice_v1_voices_post */
         Body_create_voice_v1_voices_post: {
-            /** File */
+            /**
+             * File
+             * @description 3 to 10 seconds of one person speaking, without music.
+             */
             file: string;
-            /** Name */
+            /**
+             * Name
+             * @description What to call the voice.
+             */
             name: string;
             /**
              * Consent Attested
+             * @description Must be `true`: the person whose voice it is agreed to it.
              * @default false
              */
             consent_attested: boolean;
-            /** Ref Text */
+            /**
+             * Ref Text
+             * @description What the clip says, word for word, when you know it.
+             */
             ref_text?: string | null;
             /**
              * Engine
+             * @description `nur-v1`.
              * @default nur-v1
              * @enum {string}
              */
             engine: "nur-v1";
             /**
              * Category
+             * @description Where the voice sits in your library.
              * @default general
              * @enum {string}
              */
             category: "general" | "conversational" | "narrative" | "podcast" | "customer-service" | "corporate" | "advertising" | "characters";
-            /** Description */
+            /**
+             * Description
+             * @description A note about the voice.
+             */
             description?: string | null;
-            /** Language */
+            /**
+             * Language
+             * @description The clip's language, such as `en` or `ar-EG`.
+             */
             language?: string | null;
-            /** Gender */
+            /**
+             * Gender
+             * @description For filtering your library.
+             */
             gender?: ("female" | "male" | "neutral") | null;
-            /** Accent */
+            /**
+             * Accent
+             * @description For filtering your library.
+             */
             accent?: string | null;
-            /** Prefer Isolated */
+            /**
+             * Prefer Isolated
+             * @description For a clip with a room in it: `true` speaks from the voice alone, `false` from the clip as recorded. Decided from the recording when left out.
+             */
             prefer_isolated?: boolean | null;
         };
         /** Body_separate_reference_clip_v1_voices_separate_post */
         Body_separate_reference_clip_v1_voices_separate_post: {
             /** File */
             file: string;
+        };
+        /**
+         * ClientSecretCompanion
+         * @description One of your companions, called as ``POST /v1/realtime/companions/{id}/calls`` calls it.
+         */
+        ClientSecretCompanion: {
+            /** Id */
+            id: string;
+            /**
+             * Version
+             * @description A published version. By default the live one, else the draft.
+             */
+            version?: number | null;
+            /**
+             * Visitor
+             * @description Your own id for the person calling, remembered apart from call to call.
+             */
+            visitor?: string | null;
         };
         /**
          * ClientSecretControl
@@ -902,11 +1019,12 @@ export interface components {
         ClientSecretRequest: {
             /**
              * Session
-             * @description A session.update body: instructions, audio, tools, ...
+             * @description A session.update body: instructions, audio, tools, ... Required unless `eesi_companion` names a companion.
              */
-            session: {
+            session?: {
                 [key: string]: unknown;
-            };
+            } | null;
+            /** @description How long the secret may wait to be spent: 10 to 600 seconds, 60 by default. */
             expires_after?: components["schemas"]["ClientSecretExpiry"] | null;
             /**
              * Eesi Context
@@ -935,6 +1053,8 @@ export interface components {
             } | null;
             /** @description Keep the session out of training, or out of storage. */
             eesi_data?: components["schemas"]["ClientSecretData"] | null;
+            /** @description Open a WebRTC call to one of your companions instead: its persona, voice, workflow and memory, none of which the client can change. */
+            eesi_companion?: components["schemas"]["ClientSecretCompanion"] | null;
         };
         /**
          * ClientSecretResponse
@@ -970,6 +1090,10 @@ export interface components {
             /** Eesi Data */
             eesi_data?: {
                 [key: string]: boolean;
+            } | null;
+            /** Eesi Companion */
+            eesi_companion?: {
+                [key: string]: unknown;
             } | null;
         };
         /**
@@ -1161,14 +1285,24 @@ export interface components {
          * @description One take from POST /v1/voices/design, sent back exactly as it came.
          */
         KeepDesignedVoiceRequest: {
-            /** Take Id */
+            /**
+             * Take Id
+             * @description The take's `take_id`, as it came.
+             */
             take_id: string;
-            /** Audio */
+            /**
+             * Audio
+             * @description The take's `audio`, as it came.
+             */
             audio: string;
-            /** Name */
+            /**
+             * Name
+             * @description What to call the voice.
+             */
             name: string;
             /**
              * Category
+             * @description Where the voice sits in your library.
              * @default characters
              * @enum {string}
              */
@@ -1331,44 +1465,70 @@ export interface components {
          * @description Who Nur calls, and what the call is about.
          */
         PhoneCallRequest: {
-            /** To */
+            /**
+             * To
+             * @description The number to call, in E.164: `+14155550123`.
+             */
             to: string;
-            /** Instructions */
+            /**
+             * Instructions
+             * @description What the call is for and everything Nur should know: who she is on the call, the news to give, what to ask.
+             */
             instructions: string;
-            /** Greeting */
+            /**
+             * Greeting
+             * @description The exact first sentence. Without it, Nur opens in her own words.
+             */
             greeting?: string | null;
-            /** Voice */
+            /**
+             * Voice
+             * @description A voice id from `GET /v1/voices`. Nur's own voice when left out.
+             */
             voice?: string | null;
-            /** Metadata */
+            /**
+             * Metadata
+             * @description Your own tags, returned with the call. Up to 16.
+             */
             metadata?: {
                 [key: string]: string;
             } | null;
-            /** Request Id */
+            /**
+             * Request Id
+             * @description Your own UUID for this call. Sending it again with the same body returns the same call and never dials twice. Required to set `max_duration_seconds`, `end_at`, `record_audio`, `train`, `answering_machine_detection` or `allow_opt_out`.
+             */
             request_id?: string | null;
             /**
              * Max Duration Seconds
+             * @description The longest the call may last.
              * @default 1800
              */
             max_duration_seconds: number;
-            /** End At */
+            /**
+             * End At
+             * @description Unix seconds by which the call must end, however long it waited.
+             */
             end_at?: number | null;
             /**
              * Record Audio
+             * @description Keep the call's audio, where your organization records calls. By default only its words are kept.
              * @default false
              */
             record_audio: boolean;
             /**
              * Train
+             * @description Allow the call to improve Nur, where your organization allows it. Off by default.
              * @default false
              */
             train: boolean;
             /**
              * Answering Machine Detection
+             * @description Hang up on an answering machine; the call then reads back `status: "voicemail"` and no transcript.
              * @default true
              */
             answering_machine_detection: boolean;
             /**
              * Allow Opt Out
+             * @description Let the person ask not to be called again: the call ends and reads back `opt_out: true`. Later calls are not blocked; stop them yourself.
              * @default false
              */
             allow_opt_out: boolean;
@@ -1412,13 +1572,25 @@ export interface components {
         };
         /** PhoneNumberConfirmation */
         PhoneNumberConfirmation: {
-            /** Number */
+            /**
+             * Number
+             * @description The number the code went to.
+             */
             number: string;
-            /** Code */
+            /**
+             * Code
+             * @description The six digits the person received.
+             */
             code: string;
-            /** Name */
+            /**
+             * Name
+             * @description What Nur calls the person when they call her lines.
+             */
             name?: string | null;
-            /** Verification Id */
+            /**
+             * Verification Id
+             * @description The UUID sent with the code, if any.
+             */
             verification_id?: string | null;
         };
         /** PhoneNumberList */
@@ -1428,15 +1600,22 @@ export interface components {
         };
         /** PhoneNumberRequest */
         PhoneNumberRequest: {
-            /** Number */
+            /**
+             * Number
+             * @description The number to confirm, in E.164: `+14155550123`.
+             */
             number: string;
             /**
              * Channel
+             * @description How the code goes: a text, or a call that reads it out. A text the carrier refuses becomes a call.
              * @default text
              * @enum {string}
              */
             channel: "text" | "call";
-            /** Verification Id */
+            /**
+             * Verification Id
+             * @description Your own UUID for a fresh proof, even for a number your organization confirmed before. Send it again to confirm. A number confirmed this way is not one Nur may call on the shared line.
+             */
             verification_id?: string | null;
         };
         /** PhoneReadiness */
@@ -1583,20 +1762,31 @@ export interface components {
         };
         /** SpeechRequest */
         SpeechRequest: {
-            /** Model */
+            /**
+             * Model
+             * @description `nur-v1`.
+             */
             model: string;
-            /** Input */
+            /**
+             * Input
+             * @description The text to speak, in any language.
+             */
             input: string;
-            /** Voice */
+            /**
+             * Voice
+             * @description A voice id from `GET /v1/voices` (`ev_d116d96b`), or a built-in voice's name such as `Nur`.
+             */
             voice: string;
             /**
              * Response Format
+             * @description `mp3`, `wav` or `pcm` (24 kHz, 16-bit, mono).
              * @default mp3
              * @enum {string}
              */
             response_format: "mp3" | "opus" | "aac" | "flac" | "wav" | "pcm";
             /**
              * Speed
+             * @description Speaking rate.
              * @default 1
              */
             speed: number;
@@ -1607,28 +1797,45 @@ export interface components {
              * @enum {string}
              */
             stream_format: "audio" | "sse";
-            /** Instructions */
+            /**
+             * Instructions
+             * @description A voice described in words, such as "female, low pitch, british accent", used when `voice` is `auto`.
+             */
             instructions?: string | null;
-            /** Language */
+            /**
+             * Language
+             * @description The text's language, such as `fr` or `ar-EG`, when you want to be explicit.
+             */
             language?: string | null;
             /**
              * Normalize Text
+             * @description Read numbers, dates and currency as words.
              * @default false
              */
             normalize_text: boolean;
-            /** Source */
+            /**
+             * Source
+             * @description Your own label for what asked, kept with the generation.
+             */
             source?: string | null;
             /**
              * Store
+             * @description `false` keeps no copy of the text or audio in your history.
              * @default true
              */
             store: boolean;
         };
         /** TextRequest */
         TextRequest: {
-            /** To */
+            /**
+             * To
+             * @description In E.164. On the shared EESI line, a number confirmed with a code.
+             */
             to: string;
-            /** Text */
+            /**
+             * Text
+             * @description The message.
+             */
             text: string;
         };
         /**
@@ -1898,16 +2105,11 @@ export interface components {
         };
         /**
          * VoiceIsolation
-         * @description The recording pulled apart, as the studio needs to show it.
+         * @description The voice taken out of the room it was recorded in.
          *
          *     `snr_db` is the voice against everything that was around it: high is a
-         *     clean take, low is a room. `in_use` is which clip synthesis reads — a
-         *     default the person can change, not a decision made for them.
-         *
-         *     Which model did the separating is deliberately not here. It is on the row
-         *     for support to read, and this response is what the console renders — a
-         *     customer-facing surface has no business naming the weights behind it, and
-         *     the surest way to keep a name out of a UI is to not send it.
+         *     clean take, low is a room. `in_use` says the voice speaks from the
+         *     isolated clip rather than the recording.
          */
         VoiceIsolation: {
             /** Snr Db */
@@ -1981,7 +2183,10 @@ export interface components {
         };
         /** VoiceUpdateRequest */
         VoiceUpdateRequest: {
-            /** Name */
+            /**
+             * Name
+             * @description The voice's new name.
+             */
             name: string;
         };
         /** VoicesListResponse */
@@ -2022,6 +2227,7 @@ export type BillingCreditsResponse = components['schemas']['BillingCreditsRespon
 export type BodyCreateTranscriptionV1AudioTranscriptionsPost = components['schemas']['Body_create_transcription_v1_audio_transcriptions_post'];
 export type BodyCreateVoiceV1VoicesPost = components['schemas']['Body_create_voice_v1_voices_post'];
 export type BodySeparateReferenceClipV1VoicesSeparatePost = components['schemas']['Body_separate_reference_clip_v1_voices_separate_post'];
+export type ClientSecretCompanion = components['schemas']['ClientSecretCompanion'];
 export type ClientSecretControl = components['schemas']['ClientSecretControl'];
 export type ClientSecretData = components['schemas']['ClientSecretData'];
 export type ClientSecretExpiry = components['schemas']['ClientSecretExpiry'];
@@ -2601,15 +2807,92 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description `nur-v1`.
+                     * @default nur-v1
+                     */
+                    model?: string;
+                    /** @description The conversation so far: `system` (or `developer`), `user`, `assistant` and `tool` messages. */
+                    messages: {
+                        /** @enum {string} */
+                        role: "system" | "developer" | "user" | "assistant" | "tool";
+                        /** @description Text, or a list of parts: `text` and `image_url`. */
+                        content: string | Record<string, never>[];
+                        name?: string;
+                        tool_calls?: Record<string, never>[];
+                        tool_call_id?: string;
+                    }[];
+                    /**
+                     * @description Send the reply as server-sent events, token by token.
+                     * @default false
+                     */
+                    stream?: boolean;
+                    /** @description Lower for steadier answers, higher for more varied ones. */
+                    temperature?: number;
+                    /** @description Nucleus sampling, as an alternative to `temperature`. */
+                    top_p?: number;
+                    /** @description The longest the reply may be, in tokens. */
+                    max_tokens?: number;
+                    /** @description The same as `max_tokens`. */
+                    max_completion_tokens?: number;
+                    /** @description Text at which the reply ends. */
+                    stop?: string | string[];
+                    /** @description The same seed and request give the same reply, as far as possible. */
+                    seed?: number;
+                    /** @description Above 0 nudges toward new topics. */
+                    presence_penalty?: number;
+                    /** @description Above 0 discourages repeating words. */
+                    frequency_penalty?: number;
+                    /** @description `{"type": "json_object"}`, or `{"type": "json_schema", "json_schema": {...}}` to bind the reply to a schema. */
+                    response_format?: Record<string, never>;
+                    /** @description Functions Nur may call. */
+                    tools?: Record<string, never>[];
+                    /** @description `auto`, `none`, `required`, or a function Nur must call. */
+                    tool_choice?: string | Record<string, never>;
+                    /** @description Whether Nur may call several functions at once. */
+                    parallel_tool_calls?: boolean;
+                    /** @description Your own id for the person, for your records. */
+                    user?: string;
+                };
+            };
+        };
         responses: {
-            /** @description Successful Response */
+            /** @description The completion, or server-sent events when `stream` is true. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        id?: string;
+                        /** @enum {string} */
+                        object?: "chat.completion";
+                        created?: number;
+                        /** @example nur-v1 */
+                        model?: string;
+                        choices?: {
+                            index?: number;
+                            message?: {
+                                /** @enum {string} */
+                                role: "system" | "developer" | "user" | "assistant" | "tool";
+                                /** @description Text, or a list of parts: `text` and `image_url`. */
+                                content: string | Record<string, never>[];
+                                name?: string;
+                                tool_calls?: Record<string, never>[];
+                                tool_call_id?: string;
+                            };
+                            finish_reason?: string;
+                        }[];
+                        usage?: {
+                            prompt_tokens?: number;
+                            completion_tokens?: number;
+                            total_tokens?: number;
+                        };
+                    };
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Invalid request */
@@ -3100,9 +3383,13 @@ export interface operations {
     list_generations_v1_generations_get: {
         parameters: {
             query?: {
+                /** @description How many, newest first. */
                 limit?: number;
+                /** @description How many to skip, for the next page. */
                 offset?: number;
+                /** @description Only speech in this voice id. */
                 voice?: string | null;
+                /** @description Words the text contains. */
                 search?: string | null;
             };
             header?: {

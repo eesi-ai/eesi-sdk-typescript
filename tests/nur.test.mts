@@ -109,6 +109,7 @@ class FakeGateway {
             return json(200, { ticket: `rt_${this.tickets}`, expires_in: 30 });
         }
         if (path === "/v1/voices") return json(200, { data: [{ voice_id: "ev_atlas", name: "Atlas", is_builtin: true, status: "ready" }] });
+        if (path === "/v1/realtime/ice-servers") return json(200, { ice_servers: [{ urls: ["turn:turn.example:3478"], username: "u", credential: "c" }] });
         if (path === "/v1/chat/completions") {
             return json(200, { choices: [{ message: { content: this.chatReplies.shift() ?? '{"summary": "", "memories": [], "forget": []}' } }] });
         }
@@ -776,6 +777,29 @@ describe("a session", () => {
             assert.match(bad.item.output, /must be one of "north", "south"/);
             assert.match(refused.item.output, /Not allowed: the vault is sealed/);
             assert.deepEqual(opened, []);
+        } finally {
+            await session.close();
+        }
+    });
+
+    it("brings the voice back up when a held reply is cut rather than resumed", async () => {
+        const gateway = new FakeGateway();
+        const ducks: boolean[] = [];
+        const output = Object.assign(new SilentOutput(), { duck: (ducked: boolean) => void ducks.push(ducked) });
+        const session = await nurFor(gateway).npc({ name: "Kael", greeting: false }).connect({ output }).start();
+        try {
+            gateway.reply("r1", "A long tale of the north.", { audioMs: 3_000, done: false });
+            await session.wait("response.started");
+            await sleep(20);
+            // Held while the runtime decides, then cut: no resume ever comes.
+            gateway.send({ type: "input_audio_buffer.speech_started", interrupt_response: false });
+            await session.wait("audio.input.started");
+            assert.deepEqual(ducks, [true]);
+            const interrupted = session.wait("speech.interrupted");
+            gateway.send({ type: "output_audio_buffer.cleared", response_id: "r1" });
+            await interrupted;
+            assert.equal(output.bufferedSeconds(), 0);
+            assert.equal(ducks.at(-1), false);
         } finally {
             await session.close();
         }
@@ -1595,5 +1619,142 @@ describe("remote MCP servers", () => {
         } finally {
             await session.close();
         }
+    });
+});
+
+describe("live translation", () => {
+    it("mints a secret a device opens one interpreter with, and nothing else", async () => {
+        const gateway = new FakeGateway();
+        const secret = await nurFor(gateway).translationSecret({
+            language: "ar-EG",
+            sourceLanguage: "en",
+            voice: "Atlas",
+            lock: ["instructions", "voice"],
+            maxDurationSeconds: 1_800,
+        });
+        const body = gateway.secrets[0] as Frame;
+        assert.deepEqual(body.session, {
+            type: "translation",
+            audio: { input: { language: "en" }, output: { language: "ar-EG", voice: "ev_atlas" } },
+        });
+        assert.deepEqual(body.eesi_lock, ["instructions", "voice"]);
+        assert.deepEqual(body.eesi_limits, { max_duration_seconds: 1_800 });
+        assert.equal(secret.join.callsUrl, "http://gateway.test/v1/realtime/translations/calls");
+        assert.equal(secret.join.token, "rt_secret_1");
+        assert.deepEqual(secret.join.iceServers, [{ urls: ["turn:turn.example:3478"], username: "u", credential: "c" }]);
+        assert.equal(secret.join.url, "ws://gateway.test/v1/realtime/translations?model=nur-v1&language=ar-EG&source=sdk-client&token=rt_secret_1&source_language=en");
+        assert.doesNotMatch(JSON.stringify(secret.join), /sk-test/);
+        await assert.rejects(nurFor(gateway).translationSecret({ language: "Egyptian Arabic" }), /language code/);
+    });
+
+    // A page's microphone, peer connection and fetch, faked: enough to run interpret() in Node.
+    async function inFakePage(run: (page: { peer: () => Frame; channel: () => Frame; posted: Array<{ url: string; init: RequestInit }>; track: Frame }) => Promise<void>): Promise<void> {
+        const track = { enabled: true, stopped: false, stop() { this.stopped = true; } };
+        const microphone = { getAudioTracks: () => [track], getTracks: () => [track] };
+        let channel: Frame | undefined;
+        let peer: Frame | undefined;
+        class FakePeer {
+            iceGatheringState = "complete";
+            connectionState = "new";
+            localDescription: { type: string; sdp: string } | null = null;
+            remote: unknown = null;
+            closed = false;
+            config: unknown;
+            constructor(config: unknown) {
+                this.config = config;
+                peer = this as unknown as Frame;
+            }
+            addTrack() {}
+            createDataChannel() {
+                channel = { readyState: "open", sent: [] as Frame[], send(data: string) { this.sent.push(JSON.parse(data)); } };
+                return channel;
+            }
+            async createOffer() { return { type: "offer", sdp: "v=0 offer" }; }
+            async setLocalDescription(description: { type: string; sdp: string }) { this.localDescription = description; }
+            async setRemoteDescription(description: unknown) { this.remote = description; }
+            addEventListener() {}
+            close() { this.closed = true; }
+        }
+        const posted: Array<{ url: string; init: RequestInit }> = [];
+        const globals = globalThis as Record<string, unknown>;
+        const saved = Object.fromEntries(["navigator", "RTCPeerConnection", "Audio", "fetch"].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+        const set = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+        set("navigator", { mediaDevices: { getUserMedia: async () => microphone } });
+        set("RTCPeerConnection", FakePeer);
+        set("Audio", class { autoplay = false; srcObject: unknown = null; });
+        set("fetch", async (url: string, init: RequestInit) => {
+            posted.push({ url, init });
+            return new Response("v=0 answer", { status: 201 });
+        });
+        try {
+            await run({ peer: () => peer as Frame, channel: () => channel as Frame, posted, track });
+        } finally {
+            for (const [name, descriptor] of Object.entries(saved)) {
+                if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+                else delete globals[name];
+            }
+        }
+    }
+
+    const pageJoin = { callsUrl: "https://api.example/v1/realtime/translations/calls", token: "rt_secret_1", iceServers: [{ urls: "turn:turn.example:3478" }], url: "wss://unused", expiresAt: 0, language: "ar-EG", sourceLanguage: "en" };
+
+    it("interprets in a page over WebRTC: the offer to the secret's endpoint, what was heard and said as events", async () => {
+        const { interpret } = await import("../dist/browser/index.js");
+        await inFakePage(async (page) => {
+            const interpreter = await interpret(pageJoin);
+            assert.deepEqual(page.peer().config, { iceServers: pageJoin.iceServers });
+            assert.equal(page.posted[0]?.url, pageJoin.callsUrl);
+            assert.deepEqual(page.posted[0]?.init.headers, { Authorization: "Bearer rt_secret_1", "Content-Type": "application/sdp" });
+            assert.equal(page.posted[0]?.init.body, "v=0 offer");
+            assert.deepEqual(page.peer().remote, { type: "answer", sdp: "v=0 answer" });
+
+            const events: Frame[] = [];
+            interpreter.on("*", (event: NurEvent) => { events.push(event as unknown as Frame); });
+            const deliver = (event: Frame) => page.channel().onmessage({ data: JSON.stringify(event) });
+            deliver({ type: "eesi.recording_disclosure", disclosure: { recorded: true, text: "This call is recorded." } });
+            deliver({ type: "eesi.session", session_id: "sess_9" });
+            deliver({ type: "session.created", session: {} });
+            deliver({ type: "conversation.item.input_audio_transcription.completed", item_id: "item_1", transcript: " Good morning. " });
+            deliver({ type: "response.created", response: { id: "resp_1" } });
+            // As Nur sends a translation: its words as they come, and one `done` for each sentence.
+            deliver({ type: "response.output_audio_transcript.delta", response_id: "resp_1", delta: "صباح الخير،" });
+            deliver({ type: "response.output_audio_transcript.done", response_id: "resp_1", transcript: "صباح الخير،" });
+            deliver({ type: "response.output_audio_transcript.delta", response_id: "resp_1", delta: " نشوفك بكرة." });
+            deliver({ type: "response.output_audio_transcript.done", response_id: "resp_1", transcript: " نشوفك بكرة." });
+            deliver({ type: "response.done", response: { id: "resp_1" } });
+            const started = events.find((event) => event.type === "session.started");
+            assert.equal(started?.recorded, true);
+            assert.equal(started?.disclosure, "This call is recorded.");
+            assert.equal(events.find((event) => event.type === "transcript.final")?.text, "Good morning.");
+            const said = events.find((event) => event.type === "response.completed");
+            assert.equal(said?.text, "صباح الخير، نشوفك بكرة.");
+            assert.equal(said?.sessionId, "sess_9");
+
+            interpreter.setLanguages({ language: "fr" });
+            interpreter.setMuted(true);
+            assert.equal(page.track.enabled, false);
+            interpreter.close();
+            assert.deepEqual(page.channel().sent, [
+                { type: "session.update", session: { type: "translation", audio: { output: { language: "fr" } } } },
+                { type: "eesi.transport.close", code: 1000, reason: "" },
+            ]);
+            assert.equal(page.track.stopped, true);
+            assert.deepEqual([events.at(-1)?.type, events.at(-1)?.reason], ["session.ended", "closed"]);
+            await sleep(150);
+            assert.equal(page.peer().closed, true, "after the hang-up has had time to leave");
+        });
+    });
+
+    it("ends when the server ends the call, once", async () => {
+        const { interpret } = await import("../dist/browser/index.js");
+        await inFakePage(async (page) => {
+            const interpreter = await interpret(pageJoin);
+            const ended: Frame[] = [];
+            interpreter.on("session.ended", (event: NurEvent) => { ended.push(event as unknown as Frame); });
+            page.channel().onmessage({ data: JSON.stringify({ type: "eesi.transport.close", code: 1000, reason: "Session ended" }) });
+            page.channel().onclose();
+            assert.deepEqual(ended.map((event) => [event.reason, event.code, event.message]), [["server_closed", 1000, "Session ended"]]);
+            assert.equal(page.track.stopped, true, "the microphone is released");
+        });
     });
 });
